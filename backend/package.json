@@ -1,0 +1,30 @@
+{
+  "name": "growwebagency-backend",
+  "version": "1.0.0",
+  "description": "Backend API for GrowWebAgency",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "dev": "nodemon src/server.js",
+    "start": "node src/server.js",
+    "test": "node --import ./tests/test-environment.js --test --test-concurrency=1 tests/*.test.js",
+    "test:unit": "node --test tests/auth.session.isolated.test.js tests/domain.validation.test.js tests/projects.validation.test.js tests/billing.test.js tests/user-domain.test.js",
+    "test:integration:auth": "node --import ./tests/test-environment.js --test tests/auth.integration.test.js"
+  },
+  "keywords": [],
+  "author": "GrowWebAgency",
+  "license": "ISC",
+  "dependencies": {
+    "argon2": "^0.31.2",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "helmet": "^8.1.0",
+    "mongoose": "^8.8.2",
+    "redis": "^4.6.13"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.9"
+  }
+}

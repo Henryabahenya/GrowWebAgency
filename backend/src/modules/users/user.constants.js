@@ -1,0 +1,23 @@
+export const USER_ROLES = Object.freeze({
+  ADMIN: "ADMIN",
+  CLIENT: "CLIENT",
+  TEAM_MEMBER: "TEAM_MEMBER",
+});
+
+export const TEAM_ROLES = Object.freeze({
+  WEB_DEVELOPER: "WEB_DEVELOPER",
+  GRAPHIC_DESIGNER: "GRAPHIC_DESIGNER",
+  UI_UX_DESIGNER: "UI_UX_DESIGNER",
+  SEO_SPECIALIST: "SEO_SPECIALIST",
+});
+
+export const USER_STATUSES = Object.freeze({
+  PENDING: "PENDING",
+  ACTIVE: "ACTIVE",
+  SUSPENDED: "SUSPENDED",
+  DEACTIVATED: "DEACTIVATED",
+});
+
+export const USER_ROLE_VALUES = Object.values(USER_ROLES);
+export const TEAM_ROLE_VALUES = Object.values(TEAM_ROLES);
+export const USER_STATUS_VALUES = Object.values(USER_STATUSES);

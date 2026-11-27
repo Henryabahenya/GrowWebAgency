@@ -1,0 +1,11 @@
+import express from "express";
+import { requireAuth } from "../auth/auth.middleware.js";
+import { requireAdmin, requireRoles } from "../auth/authorization.middleware.js";
+import { USER_ROLES } from "../users/user.constants.js";
+import controller from "./lead.controller.js";
+const router = express.Router();
+router.post("/", requireAuth, requireRoles(USER_ROLES.CLIENT), controller.createLead);
+router.get("/mine", requireAuth, requireRoles(USER_ROLES.CLIENT), controller.listMyLeads);
+router.get("/", requireAuth, requireAdmin, controller.listLeads);
+router.patch("/:id", requireAuth, requireAdmin, controller.reviewLead);
+export default router;

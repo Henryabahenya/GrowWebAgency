@@ -1,0 +1,1 @@
+{"name":"growwebagency-frontend","private":true,"type":"module","scripts":{"dev":"vite","build":"vite build","test:ui":"node tests/ui-responsiveness.test.js && node tests/browser-ui.e2e.test.js","test:live":"node tests/live-stack.e2e.test.js"},"dependencies":{"@vitejs/plugin-react":"latest","vite":"latest","react":"latest","react-dom":"latest"},"devDependencies":{}}
