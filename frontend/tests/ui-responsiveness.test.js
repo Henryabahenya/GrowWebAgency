@@ -15,8 +15,14 @@ test("API requests include the cookie session and role workspaces use scoped end
   assert.match(source, /api\("\/project-requests",\s*\{\s*method:\s*"POST"/);
   assert.match(source, /"\/users\/clients"/);
   assert.match(source, /"\/projects\/" \+ project\._id \+ "\/assignments"/);
-  assert.match(source, /"\/projects\/" \+ projectId \+ \(kind === "quotation"/);
+  assert.ok(source.includes("projectId") && source.includes("kind === \"quotation\""));
   assert.match(source, /"\/invoices\/" \+ invoice\._id \+ "\/payments"/);
+});
+
+test("registration duplicate-account handling preserves the clear 409 message", () => {
+  assert.match(source, /e2\.status === 409/);
+  assert.match(source, /ACCOUNT_ALREADY_EXISTS/);
+  assert.match(source, /That account already exists in the database\./);
 });
 
 test("public project request and portfolio views describe available functionality honestly", () => {

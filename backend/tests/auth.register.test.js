@@ -29,14 +29,39 @@ after(async () => {
 test("first registration becomes verified ACTIVE ADMIN and the next is a pending CLIENT", async () => {
   await connectDatabase();
   await connectRedis();
-  assert.equal(await User.countDocuments({ role: "ADMIN" }), 0, "test database must start without administrators");
+  assert.equal(
+    await User.countDocuments({ role: "ADMIN" }),
+    0,
+    "test database must start without administrators",
+  );
   const suffix = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
-  const first = { firstName: "Founder", lastName: "User", email: `founder-${suffix}@example.test`, password: "validpassword12" };
-  const second = { firstName: "Later", lastName: "User", email: `later-${suffix}@example.test`, password: "validpassword12" };
+  const first = {
+    firstName: "Founder",
+    lastName: "User",
+    email: `founder-${suffix}@example.test`,
+    password: "validpassword12",
+  };
+  const second = {
+    firstName: "Later",
+    lastName: "User",
+    email: `later-${suffix}@example.test`,
+    password: "validpassword12",
+  };
   emailJob.clearQueue();
   const register = async (body) => {
-    const res = { status(code) { this.statusCode = code; return this; }, json(value) { this.body = value; return this; } };
-    await controller.register({ body }, res, (err) => { if (err) throw err; });
+    const res = {
+      status(code) {
+        this.statusCode = code;
+        return this;
+      },
+      json(value) {
+        this.body = value;
+        return this;
+      },
+    };
+    await controller.register({ body }, res, (err) => {
+      if (err) throw err;
+    });
     return res;
   };
   const founder = await register(first);
@@ -57,30 +82,79 @@ test("first registration becomes verified ACTIVE ADMIN and the next is a pending
   assert.equal(job.type, "EMAIL_VERIFICATION");
   assert.equal(job.payload.to, second.email);
   assert.ok(job.payload.token);
-  await User.deleteMany({ _id: { $in: [founder.body.data.id, later.body.data.id] } });
+  await User.deleteMany({
+    _id: { $in: [founder.body.data.id, later.body.data.id] },
+  });
 
   const concurrentBodies = ["one", "two"].map((suffix) => ({
-    firstName: suffix, lastName: "Concurrent", email: `concurrent-${suffix}-${Date.now()}@example.test`, password: "validpassword12",
+    firstName: suffix,
+    lastName: "Concurrent",
+    email: `concurrent-${suffix}-${Date.now()}@example.test`,
+    password: "validpassword12",
   }));
-  const [concurrentOne, concurrentTwo] = await Promise.all(concurrentBodies.map((body) => register(body)));
-  assert.deepEqual([concurrentOne.statusCode, concurrentTwo.statusCode], [201, 201]);
-  assert.deepEqual(new Set([concurrentOne.body.data.role, concurrentTwo.body.data.role]), new Set(["ADMIN", "CLIENT"]));
-  assert.equal(await User.countDocuments({ role: "ADMIN" }), 1, "concurrent first signups must elect only one administrator");
-  assert.equal(await User.countDocuments({ status: "PENDING", role: "CLIENT" }), 1);
-  await User.deleteMany({ _id: { $in: [concurrentOne.body.data.id, concurrentTwo.body.data.id] } });
+  const [concurrentOne, concurrentTwo] = await Promise.all(
+    concurrentBodies.map((body) => register(body)),
+  );
+  assert.deepEqual(
+    [concurrentOne.statusCode, concurrentTwo.statusCode],
+    [201, 201],
+  );
+  assert.deepEqual(
+    new Set([concurrentOne.body.data.role, concurrentTwo.body.data.role]),
+    new Set(["ADMIN", "CLIENT"]),
+  );
+  assert.equal(
+    await User.countDocuments({ role: "ADMIN" }),
+    1,
+    "concurrent first signups must elect only one administrator",
+  );
+  assert.equal(
+    await User.countDocuments({ status: "PENDING", role: "CLIENT" }),
+    1,
+  );
+  await User.deleteMany({
+    _id: { $in: [concurrentOne.body.data.id, concurrentTwo.body.data.id] },
+  });
 });
 
 test("subsequent public registration creates PENDING CLIENT and enqueues verification", async () => {
-  await connectDatabase(); await connectRedis();
-  const admin = await User.create({ name: { firstName: "Existing", lastName: "Admin" }, email: `seed-admin-${Date.now()}@example.test`, passwordHash: "test", role: "ADMIN", status: "ACTIVE" });
-  const payload = { firstName: "Reg", lastName: "User", email: `reguser+${Date.now()}@example.com`, password: "validpassword12" };
+  await connectDatabase();
+  await connectRedis();
+  const admin = await User.create({
+    name: { firstName: "Existing", lastName: "Admin" },
+    email: `seed-admin-${Date.now()}@example.test`,
+    passwordHash: "test",
+    role: "ADMIN",
+    status: "ACTIVE",
+  });
+  const payload = {
+    firstName: "Reg",
+    lastName: "User",
+    email: `reguser+${Date.now()}@example.com`,
+    password: "validpassword12",
+  };
   emailJob.clearQueue();
-  const res = { status(code) { this.statusCode = code; return this; }, json(value) { this.body = value; return this; } };
-  await controller.register({ body: payload }, res, (err) => { if (err) throw err; });
-  assert.equal(res.statusCode, 201); assert.equal(res.body.data.role, "CLIENT"); assert.equal(res.body.data.status, "PENDING");
+  const res = {
+    status(code) {
+      this.statusCode = code;
+      return this;
+    },
+    json(value) {
+      this.body = value;
+      return this;
+    },
+  };
+  await controller.register({ body: payload }, res, (err) => {
+    if (err) throw err;
+  });
+  assert.equal(res.statusCode, 201);
+  assert.equal(res.body.data.role, "CLIENT");
+  assert.equal(res.body.data.status, "PENDING");
   assert.equal(res.body.data.passwordHash, undefined);
   assert.equal(emailJob.lastQueued().type, "EMAIL_VERIFICATION");
-  await User.deleteMany({ email: { $in: [admin.email, payload.email.toLowerCase()] } });
+  await User.deleteMany({
+    email: { $in: [admin.email, payload.email.toLowerCase()] },
+  });
 });
 
 test("duplicate email registration rejected", async () => {
@@ -114,7 +188,12 @@ test("duplicate email registration rejected", async () => {
     },
   };
   await controller.register(req, res, () => {});
-  assert.notStrictEqual(res.statusCode, 201);
+  assert.equal(res.statusCode, 409);
+  assert.equal(res.body.code, "ACCOUNT_ALREADY_EXISTS");
+  assert.equal(
+    res.body.message,
+    "That account already exists in the database.",
+  );
 
   await User.deleteOne({ email });
 });

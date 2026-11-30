@@ -1,4 +1,8 @@
-import { hashPassword, validatePassword, verifyPassword } from "../../utils/password.js";
+import {
+  hashPassword,
+  validatePassword,
+  verifyPassword,
+} from "../../utils/password.js";
 import {
   createRegisteredUser,
   findUserByEmail,
@@ -9,14 +13,21 @@ import {
   setLastLoginAt,
   setPasswordHash,
 } from "../users/user.service.js";
-import { buildPublicUserPayload, validateEmail } from "../users/user.validation.js";
+import {
+  buildPublicUserPayload,
+  validateEmail,
+} from "../users/user.validation.js";
 import emailVerification from "./emailVerification.service.js";
 import User from "../users/user.model.js";
 import emailJob from "../../jobs/email.job.js";
 import events from "../../events/events.js";
 import passwordReset from "./passwordReset.service.js";
 import { COOKIE_NAME, getCookieOptions } from "./session.constants.js";
-import { createSession, revokeAllUserSessions, revokeSession } from "./session.service.js";
+import {
+  createSession,
+  revokeAllUserSessions,
+  revokeSession,
+} from "./session.service.js";
 import { USER_STATUSES } from "../users/user.constants.js";
 
 function isDuplicateKeyError(error) {
@@ -37,7 +48,11 @@ function emitPostCommitEvent(eventName, payload) {
 }
 
 function genericCredentialsResponse(res) {
-  return res.status(401).json({ success: false, message: "Invalid email or password", code: "INVALID_CREDENTIALS" });
+  return res.status(401).json({
+    success: false,
+    message: "Invalid email or password",
+    code: "INVALID_CREDENTIALS",
+  });
 }
 
 function clearSessionCookie(res) {
@@ -45,7 +60,11 @@ function clearSessionCookie(res) {
 }
 
 function safeResetResponse(res) {
-  return res.status(200).json({ success: true, message: "If an account exists, a password-reset email will be sent", code: "OK" });
+  return res.status(200).json({
+    success: true,
+    message: "If an account exists, a password-reset email will be sent",
+    code: "OK",
+  });
 }
 
 export async function register(req, res, next) {
@@ -76,6 +95,15 @@ export async function register(req, res, next) {
 
     validatePassword(data.password);
 
+    const existingUser = await findUserByEmail(data.email);
+    if (existingUser) {
+      return res.status(409).json({
+        success: false,
+        message: "That account already exists in the database.",
+        code: "ACCOUNT_ALREADY_EXISTS",
+      });
+    }
+
     const passwordHash = await hashPassword(data.password);
     const payload = buildPublicUserPayload({
       firstName: data.firstName,
@@ -93,8 +121,8 @@ export async function register(req, res, next) {
       if (isDuplicateKeyError(error)) {
         return res.status(409).json({
           success: false,
-          message: "Unable to create account",
-          code: "DUPLICATE_EMAIL",
+          message: "That account already exists in the database.",
+          code: "ACCOUNT_ALREADY_EXISTS",
         });
       }
 
@@ -116,18 +144,35 @@ export async function register(req, res, next) {
     if (!isBootstrapAdmin) {
       let tokenRaw;
       try {
-        const result = await emailVerification.createVerificationToken(String(user._id));
+        const result = await emailVerification.createVerificationToken(
+          String(user._id),
+        );
         tokenRaw = result.raw;
       } catch {
-        try { if (user?._id) await User.deleteOne({ _id: user._id }); } catch (_) {}
-        return res.status(503).json({ success: false, message: "Service unavailable", code: "SERVICE_UNAVAILABLE" });
+        try {
+          if (user?._id) await User.deleteOne({ _id: user._id });
+        } catch (_) {}
+        return res.status(503).json({
+          success: false,
+          message: "Service unavailable",
+          code: "SERVICE_UNAVAILABLE",
+        });
       }
 
       try {
-        emailJob.enqueueEmailJob("EMAIL_VERIFICATION", { to: user.email, token: tokenRaw });
+        emailJob.enqueueEmailJob("EMAIL_VERIFICATION", {
+          to: user.email,
+          token: tokenRaw,
+        });
       } catch {
-        try { if (user?._id) await User.deleteOne({ _id: user._id }); } catch (_) {}
-        return res.status(503).json({ success: false, message: "Verification email service unavailable", code: "SERVICE_UNAVAILABLE" });
+        try {
+          if (user?._id) await User.deleteOne({ _id: user._id });
+        } catch (_) {}
+        return res.status(503).json({
+          success: false,
+          message: "Verification email service unavailable",
+          code: "SERVICE_UNAVAILABLE",
+        });
       }
     }
 
@@ -288,7 +333,8 @@ export async function login(req, res, next) {
       return genericCredentialsResponse(res);
     }
     const user = await findUserByEmailWithPassword(normalizedEmail);
-    if (!user || !(await verifyPassword(password, user.passwordHash))) return genericCredentialsResponse(res);
+    if (!user || !(await verifyPassword(password, user.passwordHash)))
+      return genericCredentialsResponse(res);
     if (user.status !== USER_STATUSES.ACTIVE) {
       return genericCredentialsResponse(res);
     }
@@ -296,14 +342,26 @@ export async function login(req, res, next) {
     await setLastLoginAt(String(user._id), now);
     const { session } = await createSession(String(user._id), { res });
     emitPostCommitEvent("USER_LOGGED_IN", { userId: String(user._id) });
-    return res.status(200).json({ success: true, data: { user: sanitizeUser({ ...user, lastLoginAt: now }), sessionExpiresAt: session.expiresAt } });
+    return res.status(200).json({
+      success: true,
+      data: {
+        user: sanitizeUser({ ...user, lastLoginAt: now }),
+        sessionExpiresAt: session.expiresAt,
+      },
+    });
   } catch (error) {
-    return res.status(503).json({ success: false, message: "Authentication service unavailable", code: "SERVICE_UNAVAILABLE" });
+    return res.status(503).json({
+      success: false,
+      message: "Authentication service unavailable",
+      code: "SERVICE_UNAVAILABLE",
+    });
   }
 }
 
 export async function currentUser(req, res) {
-  return res.status(200).json({ success: true, data: { user: sanitizeUser(req.user) } });
+  return res
+    .status(200)
+    .json({ success: true, data: { user: sanitizeUser(req.user) } });
 }
 
 export async function logout(req, res) {
@@ -314,7 +372,11 @@ export async function logout(req, res) {
     return res.status(204).send();
   } catch {
     clearSessionCookie(res);
-    return res.status(503).json({ success: false, message: "Authentication service unavailable", code: "SERVICE_UNAVAILABLE" });
+    return res.status(503).json({
+      success: false,
+      message: "Authentication service unavailable",
+      code: "SERVICE_UNAVAILABLE",
+    });
   }
 }
 
@@ -322,31 +384,64 @@ export async function logoutAll(req, res) {
   try {
     const revoked = await revokeAllUserSessions(String(req.user._id));
     clearSessionCookie(res);
-    emitPostCommitEvent("USER_LOGGED_OUT_ALL", { userId: String(req.user._id) });
-    return res.status(200).json({ success: true, data: { revokedSessions: revoked } });
+    emitPostCommitEvent("USER_LOGGED_OUT_ALL", {
+      userId: String(req.user._id),
+    });
+    return res
+      .status(200)
+      .json({ success: true, data: { revokedSessions: revoked } });
   } catch {
-    return res.status(503).json({ success: false, message: "Authentication service unavailable", code: "SERVICE_UNAVAILABLE" });
+    return res.status(503).json({
+      success: false,
+      message: "Authentication service unavailable",
+      code: "SERVICE_UNAVAILABLE",
+    });
   }
 }
 
 export async function changePassword(req, res) {
   try {
     const { currentPassword, newPassword } = req.body ?? {};
-    if (!currentPassword || !newPassword) return res.status(400).json({ success: false, message: "Current and new passwords are required", code: "BAD_REQUEST" });
+    if (!currentPassword || !newPassword)
+      return res.status(400).json({
+        success: false,
+        message: "Current and new passwords are required",
+        code: "BAD_REQUEST",
+      });
     validatePassword(newPassword);
     const user = await findUserByIdWithPassword(String(req.user._id));
     if (!user || !(await verifyPassword(currentPassword, user.passwordHash))) {
-      return res.status(401).json({ success: false, message: "Current password is incorrect", code: "INVALID_CREDENTIALS" });
+      return res.status(401).json({
+        success: false,
+        message: "Current password is incorrect",
+        code: "INVALID_CREDENTIALS",
+      });
     }
-    if (currentPassword === newPassword) return res.status(400).json({ success: false, message: "New password must differ from current password", code: "BAD_REQUEST" });
+    if (currentPassword === newPassword)
+      return res.status(400).json({
+        success: false,
+        message: "New password must differ from current password",
+        code: "BAD_REQUEST",
+      });
     await setPasswordHash(String(user._id), await hashPassword(newPassword));
     await revokeAllUserSessions(String(user._id));
     clearSessionCookie(res);
     emitPostCommitEvent("PASSWORD_CHANGED", { userId: String(user._id) });
-    return res.status(200).json({ success: true, message: "Password changed. Please sign in again.", code: "OK" });
+    return res.status(200).json({
+      success: true,
+      message: "Password changed. Please sign in again.",
+      code: "OK",
+    });
   } catch (error) {
-    if (error?.message?.startsWith("Password")) return res.status(400).json({ success: false, message: error.message, code: "BAD_REQUEST" });
-    return res.status(503).json({ success: false, message: "Authentication service unavailable", code: "SERVICE_UNAVAILABLE" });
+    if (error?.message?.startsWith("Password"))
+      return res
+        .status(400)
+        .json({ success: false, message: error.message, code: "BAD_REQUEST" });
+    return res.status(503).json({
+      success: false,
+      message: "Authentication service unavailable",
+      code: "SERVICE_UNAVAILABLE",
+    });
   }
 }
 
@@ -356,34 +451,82 @@ export async function requestPasswordReset(req, res) {
     if (!email) return safeResetResponse(res);
     const user = await findUserByEmail(email);
     if (user?.status === USER_STATUSES.ACTIVE) {
-      const { raw } = await passwordReset.createPasswordResetToken(String(user._id));
-      emailJob.enqueueEmailJob("PASSWORD_RESET", { to: user.email, token: raw });
-      emitPostCommitEvent("PASSWORD_RESET_REQUESTED", { userId: String(user._id) });
+      const { raw } = await passwordReset.createPasswordResetToken(
+        String(user._id),
+      );
+      emailJob.enqueueEmailJob("PASSWORD_RESET", {
+        to: user.email,
+        token: raw,
+      });
+      emitPostCommitEvent("PASSWORD_RESET_REQUESTED", {
+        userId: String(user._id),
+      });
     }
     return safeResetResponse(res);
   } catch {
-    return res.status(503).json({ success: false, message: "Authentication service unavailable", code: "SERVICE_UNAVAILABLE" });
+    return res.status(503).json({
+      success: false,
+      message: "Authentication service unavailable",
+      code: "SERVICE_UNAVAILABLE",
+    });
   }
 }
 
 export async function resetPassword(req, res) {
   try {
     const { token, password } = req.body ?? {};
-    if (!token || !password) return res.status(400).json({ success: false, message: "Token and password are required", code: "BAD_REQUEST" });
+    if (!token || !password)
+      return res.status(400).json({
+        success: false,
+        message: "Token and password are required",
+        code: "BAD_REQUEST",
+      });
     validatePassword(password);
     const record = await passwordReset.consumePasswordResetToken(token);
-    if (!record) return res.status(400).json({ success: false, message: "Invalid or expired token", code: "INVALID_TOKEN" });
+    if (!record)
+      return res.status(400).json({
+        success: false,
+        message: "Invalid or expired token",
+        code: "INVALID_TOKEN",
+      });
     const user = await findUserById(record.userId);
-    if (!user || user.status !== USER_STATUSES.ACTIVE) return res.status(400).json({ success: false, message: "Invalid or expired token", code: "INVALID_TOKEN" });
+    if (!user || user.status !== USER_STATUSES.ACTIVE)
+      return res.status(400).json({
+        success: false,
+        message: "Invalid or expired token",
+        code: "INVALID_TOKEN",
+      });
     await setPasswordHash(record.userId, await hashPassword(password));
     await revokeAllUserSessions(record.userId);
     clearSessionCookie(res);
     emitPostCommitEvent("PASSWORD_RESET", { userId: record.userId });
-    return res.status(200).json({ success: true, message: "Password reset. Please sign in.", code: "OK" });
+    return res.status(200).json({
+      success: true,
+      message: "Password reset. Please sign in.",
+      code: "OK",
+    });
   } catch (error) {
-    if (error?.message?.startsWith("Password")) return res.status(400).json({ success: false, message: error.message, code: "BAD_REQUEST" });
-    return res.status(503).json({ success: false, message: "Authentication service unavailable", code: "SERVICE_UNAVAILABLE" });
+    if (error?.message?.startsWith("Password"))
+      return res
+        .status(400)
+        .json({ success: false, message: error.message, code: "BAD_REQUEST" });
+    return res.status(503).json({
+      success: false,
+      message: "Authentication service unavailable",
+      code: "SERVICE_UNAVAILABLE",
+    });
   }
 }
 
-export default { register, verifyEmail, resendVerification, login, currentUser, logout, logoutAll, changePassword, requestPasswordReset, resetPassword };
+export default {
+  register,
+  verifyEmail,
+  resendVerification,
+  login,
+  currentUser,
+  logout,
+  logoutAll,
+  changePassword,
+  requestPasswordReset,
+  resetPassword,
+};

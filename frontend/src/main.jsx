@@ -14,6 +14,7 @@ async function api(path, options = {}) {
   const result = await response.json().catch(() => null);
   if (!response.ok || result?.success === false) {
     const error = new Error(result?.message || "Request could not be completed.");
+    error.status = response.status;
     error.code = result?.code;
     throw error;
   }
@@ -73,7 +74,13 @@ function AuthPage({ mode, navigate, authenticated }) {
       if (mode === "verify") { await api("/auth/verify-email", { method: "POST", body: { token: form.token } }); setMessage("Email verified. You can sign in to your workspace."); }
       if (mode === "forgot") { await api("/auth/password-reset/request", { method: "POST", body: { email: form.email } }); setMessage("If an account exists, password reset instructions have been sent."); }
       if (mode === "reset") { await api("/auth/password-reset", { method: "POST", body: { token: form.token, password: form.password } }); setMessage("Password reset. You can now sign in."); }
-    } catch (e2) { setError(e2.message); } finally { setBusy(false); }
+    } catch (e2) {
+      if (mode === "register" && (e2.status === 409 || ["ACCOUNT_ALREADY_EXISTS", "EMAIL_ALREADY_EXISTS", "DUPLICATE_EMAIL"].includes(e2.code))) {
+        setError("That account already exists in the database.");
+      } else {
+        setError(e2.message || (mode === "register" ? "Unable to create account" : "Request could not be completed."));
+      }
+    } finally { setBusy(false); }
   }
   return <main className="auth-layout"><aside className="auth-aside"><p className="eyebrow">GrowWebAgency workspace</p><h2>Good work starts with a good conversation.</h2><p>Keep your projects, updates and next steps in one place.</p><span className="aside-g">G</span></aside><section className="auth-panel"><button className="back-link" onClick={() => navigate("home")}>← Back to the site</button><p className="eyebrow">{mode === "register" ? "Create a client account" : "Your workspace"}</p><h1>{titles[mode]}</h1><Notice error>{error}</Notice><Notice>{message}</Notice><form className="form-stack" onSubmit={submit}>
     {mode === "register" && <div className="form-pair"><label>First name<input name="firstName" value={form.firstName} onChange={change} autoComplete="given-name" required /></label><label>Last name<input name="lastName" value={form.lastName} onChange={change} autoComplete="family-name" required /></label></div>}
