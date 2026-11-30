@@ -1,0 +1,153 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  backend-tests:
+    name: Backend tests
+    runs-on: ubuntu-latest
+
+    services:
+      mongodb:
+        image: mongo:7.0
+        ports:
+          - 27017:27017
+        options: >-
+          --replSet rs0
+          --bind_ip_all
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand(\"ping\")'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 12
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 12
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
+
+      - name: Create application env for test isolation checks
+        working-directory: backend
+        run: |
+          cat > .env <<'EOF'
+          NODE_ENV=test
+          PORT=0
+          MONGODB_URI=mongodb://127.0.0.1:27017/growwebagency?replicaSet=rs0&directConnection=true
+          REDIS_URL=redis://127.0.0.1:6379/0
+          SESSION_SECRET=ci-test-only-session-secret
+          CORS_ORIGINS=http://localhost:5173
+          TRUST_PROXY_HOPS=0
+          EOF
+
+      - name: Initialize MongoDB replica set
+        working-directory: backend
+        run: |
+          node --input-type=module <<'EOF'
+          import mongoose from "mongoose";
+
+          const uri = "mongodb://127.0.0.1:27017/admin?directConnection=true";
+          await mongoose.connect(uri, { serverSelectionTimeoutMS: 5000 });
+
+          try {
+            await mongoose.connection.db.admin().command({ replSetGetStatus: 1 });
+          } catch {
+            await mongoose.connection.db.admin().command({
+              replSetInitiate: {
+                _id: "rs0",
+                members: [{ _id: 0, host: "127.0.0.1:27017" }],
+              },
+            });
+          }
+
+          const deadline = Date.now() + 30000;
+          while (Date.now() < deadline) {
+            const hello = await mongoose.connection.db.admin().command({ hello: 1 });
+            if (hello.isWritablePrimary) break;
+            await new Promise((resolve) => setTimeout(resolve, 500));
+          }
+
+          await mongoose.disconnect();
+          EOF
+
+      - name: Run backend tests
+        working-directory: backend
+        env:
+          NODE_ENV: test
+          GWA_AUTH_TEST_INFRA_CONFIRMED: I_CONFIRM_TEST_ONLY_INFRASTRUCTURE
+          GWA_AUTH_TEST_MONGODB_URI: mongodb://127.0.0.1:27017/gwa_test?replicaSet=rs0&directConnection=true
+          GWA_AUTH_TEST_REDIS_URL: redis://127.0.0.1:6379/15
+          MONGODB_URI: mongodb://127.0.0.1:27017/growwebagency?replicaSet=rs0&directConnection=true
+          REDIS_URL: redis://127.0.0.1:6379/0
+          PORT: "0"
+          CORS_ORIGINS: http://localhost:5173
+          TRUST_PROXY_HOPS: "0"
+          SESSION_SECRET: ci-test-only-session-secret
+        run: npm test
+
+  frontend-build:
+    name: Frontend tests and build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Run frontend tests
+        working-directory: frontend
+        env:
+          CHROME_BIN: /usr/bin/google-chrome
+        run: npm run test:ui
+
+      - name: Build frontend
+        working-directory: frontend
+        run: npm run build
+
+  deploy:
+    name: Render deploy
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs:
+      - backend-tests
+      - frontend-build
+
+    steps:
+      - name: Trigger Render deploy hook
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        if: env.RENDER_DEPLOY_HOOK_URL != ''
+        run: curl --fail --show-error --location --request POST "$RENDER_DEPLOY_HOOK_URL"
