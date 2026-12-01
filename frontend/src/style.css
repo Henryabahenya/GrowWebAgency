@@ -315,6 +315,60 @@ h1, h2, h3, p { margin-top: 0; }
   .section-heading, .section-title { align-items: flex-start; }
   .workspace-date { display: none; }
 }
+@media (max-width: 480px) {
+  body { overflow-x: hidden; }
+  .site-header { gap: 10px; }
+  .brand { font-size: 14px; }
+  .brand-mark { width: 29px; height: 29px; }
+  .header-actions { width: 100%; justify-content: space-between; }
+  .header-actions .header-logout-button, .header-actions .nav-login { min-height: 44px; }
+  .site-header nav { width: 100%; overflow-x: auto; }
+  .site-header nav button { flex: none; min-height: 44px; }
+  .hero { min-height: 610px; padding: 48px 6%; }
+  .hero h1 { font-size: clamp(44px, 15vw, 62px); }
+  .hero-lead { font-size: 15px; }
+  .hero-actions { align-items: stretch; flex-direction: column; }
+  .hero-actions .button, .hero-actions .text-button { width: 100%; min-height: 44px; }
+  .hero-art { width: 250px; height: 240px; top: 348px; right: -18px; }
+  .hero-foot { flex-direction: column; gap: 6px; }
+  .page-title { font-size: 44px; }
+  .page-lead { font-size: 15px; }
+  .form-pair { grid-template-columns: 1fr; }
+  .auth-panel { width: 100%; padding: 28px 6%; }
+  .auth-panel h1 { font-size: 32px; }
+  .form-stack input, .request-form input, .request-form textarea, .request-form select { min-height: 44px; }
+  .button { min-height: 44px; }
+  .sidebar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .sidebar .brand { max-width: 170px; }
+  .side-nav { grid-column: 1 / -1; width: 100%; margin: 8px 0 0; padding-bottom: 4px; -webkit-overflow-scrolling: touch; }
+  .side-nav button { min-height: 44px; }
+  .mobile-signout-button { display: block; width: auto; border: 1px solid #bfcac2; border-radius: 6px; padding: 8px 10px; color: #314b3d; background: #fff; text-align: center; }
+  .sidebar-bottom { display: none; }
+  .workspace-top { align-items: flex-start; flex-direction: column; height: auto; min-height: 48px; justify-content: center; }
+  .workspace-top > span:last-child { display: none; }
+  .dashboard-content { padding: 22px 4% 45px; }
+  .dashboard-heading h1 { font-size: 26px; }
+  .metrics-grid, .project-grid, .workspace-projects, .capability-grid, .approach-grid, .account-grid { grid-template-columns: 1fr; }
+  .metric-card { min-height: 96px; }
+  .section-title { flex-direction: column; }
+  .section-title .button, .section-title .text-button { width: 100%; }
+  .table-row { grid-template-columns: 1fr; }
+  .table-row > span:nth-child(2), .table-row > span:nth-child(3), .table-row > span:nth-child(4) { grid-column: 1; grid-row: auto; }
+  .table-row .row-actions, .table-row .button { width: 100%; }
+  .row-actions .button { flex: 1; }
+  .user-management-row { grid-template-columns: 1fr; }
+  .user-role-form { width: 100%; }
+  .user-role-form label { min-width: 100%; }
+  .user-role-form .button, .user-delete-button { width: 100%; }
+  .request-form, .inline-form, .payment-record { max-width: 100%; width: 100%; }
+  .detail-grid, .account-grid, .account-security { grid-template-columns: 1fr; }
+  .message-panel form { flex-direction: column; }
+  .message-panel form .button { width: 100%; }
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+.header-logout-button { border: 1px solid #bfcac2; border-radius: 6px; padding: 8px 11px; color: #314b3d; background: #fff; font-size: 12px; font-weight: 700; }
+.header-logout-button:hover { border-color: #78a785; background: #edf5ec; }
+.mobile-signout-button { display: none; }
