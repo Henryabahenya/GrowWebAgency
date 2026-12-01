@@ -141,7 +141,7 @@ export async function register(req, res, next) {
       });
     }
 
-    if (!isBootstrapAdmin) {
+    if (!isBootstrapAdmin && user.status === "PENDING") {
       let tokenRaw;
       try {
         const result = await emailVerification.createVerificationToken(

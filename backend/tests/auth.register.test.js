@@ -157,6 +157,84 @@ test("subsequent public registration creates PENDING CLIENT and enqueues verific
   });
 });
 
+test("AUTO_ACTIVATE_USERS creates ACTIVE client that can log in immediately", async () => {
+  await connectDatabase();
+  await connectRedis();
+  const original = process.env.AUTO_ACTIVATE_USERS;
+  let admin;
+  let registered;
+
+  try {
+    process.env.AUTO_ACTIVATE_USERS = "true";
+    admin = await User.create({
+      name: { firstName: "Existing", lastName: "Admin" },
+      email: `auto-admin-${Date.now()}-${Math.random().toString(16).slice(2)}@example.test`,
+      passwordHash: "test",
+      role: "ADMIN",
+      status: "ACTIVE",
+    });
+
+    emailJob.clearQueue();
+    const payload = {
+      firstName: "Auto",
+      lastName: "Activated",
+      email: `auto-active-${Date.now()}-${Math.random().toString(16).slice(2)}@example.test`,
+      password: "validpassword12",
+    };
+    const registerRes = {
+      status(code) {
+        this.statusCode = code;
+        return this;
+      },
+      json(value) {
+        this.body = value;
+        return this;
+      },
+    };
+
+    await controller.register({ body: payload }, registerRes, (err) => {
+      if (err) throw err;
+    });
+
+    assert.equal(registerRes.statusCode, 201);
+    assert.equal(registerRes.body.data.role, "CLIENT");
+    assert.equal(registerRes.body.data.status, "ACTIVE");
+    assert.equal(emailJob.lastQueued(), null);
+
+    registered = await User.findById(registerRes.body.data.id).lean();
+    assert.equal(registered.status, "ACTIVE");
+    assert.ok(registered.emailVerifiedAt instanceof Date);
+
+    const loginRes = {
+      status(code) {
+        this.statusCode = code;
+        return this;
+      },
+      json(value) {
+        this.body = value;
+        return this;
+      },
+      cookie(name, value, options) {
+        this.cookieArgs = [name, value, options];
+        return this;
+      },
+    };
+    await controller.login(
+      { body: { email: payload.email, password: payload.password } },
+      loginRes,
+      () => {},
+    );
+
+    assert.equal(loginRes.statusCode, 200);
+    assert.equal(loginRes.body.data.user.status, "ACTIVE");
+  } finally {
+    if (original === undefined) delete process.env.AUTO_ACTIVATE_USERS;
+    else process.env.AUTO_ACTIVATE_USERS = original;
+    const ids = [admin?._id, registered?._id].filter(Boolean);
+    if (ids.length) await User.deleteMany({ _id: { $in: ids } });
+  }
+});
+
 test("duplicate email registration rejected", async () => {
   await connectRedis();
   const email = `dup-${Date.now()}@example.com`;

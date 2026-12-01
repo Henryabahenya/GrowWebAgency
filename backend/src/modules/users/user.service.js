@@ -5,7 +5,11 @@ import Project from "../projects/project.model.js";
 import Assignment from "../projects/assignment.model.js";
 import Lead from "../leads/lead.model.js";
 import { Invoice, Payment, Quotation } from "../billing/billing.model.js";
-import { AuditEvent, FileRecord, Message } from "../collaboration/collaboration.model.js";
+import {
+  AuditEvent,
+  FileRecord,
+  Message,
+} from "../collaboration/collaboration.model.js";
 import {
   buildInternalUserPayload,
   buildPublicUserPayload,
@@ -56,7 +60,9 @@ export async function findUserByEmailWithPassword(email) {
     return null;
   }
 
-  return User.findOne({ email: normalizedEmail }).select("+passwordHash").lean();
+  return User.findOne({ email: normalizedEmail })
+    .select("+passwordHash")
+    .lean();
 }
 
 export async function findUserByIdWithPassword(userId) {
@@ -118,21 +124,34 @@ export async function createRegisteredUser(input = {}) {
   let result;
   try {
     await session.withTransaction(async () => {
-      await mongoose.connection.collection("registration_gates").updateOne(
-        { _id: REGISTRATION_GATE_ID },
-        { $inc: { sequence: 1 } },
-        { session },
+      await mongoose.connection
+        .collection("registration_gates")
+        .updateOne(
+          { _id: REGISTRATION_GATE_ID },
+          { $inc: { sequence: 1 } },
+          { session },
+        );
+      const hasAdmin = await User.exists({ role: USER_ROLES.ADMIN }).session(
+        session,
       );
-      const hasAdmin = await User.exists({ role: USER_ROLES.ADMIN }).session(session);
       const isBootstrapAdmin = !hasAdmin;
       const now = new Date();
-      const [user] = await User.create([{
-        ...payload,
-        role: isBootstrapAdmin ? USER_ROLES.ADMIN : USER_ROLES.CLIENT,
-        status: isBootstrapAdmin ? USER_STATUSES.ACTIVE : USER_STATUSES.PENDING,
-        teamRole: null,
-        emailVerifiedAt: isBootstrapAdmin ? now : null,
-      }], { session });
+      const autoActivate = process.env.AUTO_ACTIVATE_USERS === "true";
+      const shouldActivate = isBootstrapAdmin || autoActivate;
+      const [user] = await User.create(
+        [
+          {
+            ...payload,
+            role: isBootstrapAdmin ? USER_ROLES.ADMIN : USER_ROLES.CLIENT,
+            status: shouldActivate
+              ? USER_STATUSES.ACTIVE
+              : USER_STATUSES.PENDING,
+            teamRole: null,
+            emailVerifiedAt: shouldActivate ? now : null,
+          },
+        ],
+        { session },
+      );
       result = { user, isBootstrapAdmin };
     });
     return result;
@@ -148,15 +167,20 @@ export async function listAllUsers() {
     .lean();
 }
 
-export async function updateUserRoleAndStatus(userId, { role, teamRole, status, actorId }) {
+export async function updateUserRoleAndStatus(
+  userId,
+  { role, teamRole, status, actorId },
+) {
   const validatedRole = validateRole(role);
-  const validatedStatus = status === undefined ? undefined : validateStatus(status);
+  const validatedStatus =
+    status === undefined ? undefined : validateStatus(status);
   if (validatedRole === USER_ROLES.TEAM_MEMBER && !teamRole) {
     throw new Error("teamRole is required when role is TEAM_MEMBER.");
   }
-  const validatedTeamRole = validatedRole === USER_ROLES.TEAM_MEMBER
-    ? validateTeamRoleCombination(validatedRole, teamRole)
-    : null;
+  const validatedTeamRole =
+    validatedRole === USER_ROLES.TEAM_MEMBER
+      ? validateTeamRoleCombination(validatedRole, teamRole)
+      : null;
   const session = await mongoose.startSession();
   let updated;
   try {
@@ -167,16 +191,29 @@ export async function updateUserRoleAndStatus(userId, { role, teamRole, status, 
       before.teamRole = validatedTeamRole;
       if (validatedStatus !== undefined) before.status = validatedStatus;
       updated = await before.save({ session });
-      await AuditEvent.create([{
-        actor: actorId,
-        action: "USER_ACCESS_UPDATED",
-        resourceType: "USER",
-        resourceId: String(userId),
-        metadata: {
-          before: { role: before.role, teamRole: before.teamRole, status: before.status },
-          after: { role: updated.role, teamRole: updated.teamRole, status: updated.status },
-        },
-      }], { session });
+      await AuditEvent.create(
+        [
+          {
+            actor: actorId,
+            action: "USER_ACCESS_UPDATED",
+            resourceType: "USER",
+            resourceId: String(userId),
+            metadata: {
+              before: {
+                role: before.role,
+                teamRole: before.teamRole,
+                status: before.status,
+              },
+              after: {
+                role: updated.role,
+                teamRole: updated.teamRole,
+                status: updated.status,
+              },
+            },
+          },
+        ],
+        { session },
+      );
     });
     return updated;
   } finally {
@@ -186,7 +223,9 @@ export async function updateUserRoleAndStatus(userId, { role, teamRole, status, 
 
 export class UserDeletionConflictError extends Error {
   constructor() {
-    super("This account is linked to project or historical records. Suspend the account instead of deleting it.");
+    super(
+      "This account is linked to project or historical records. Suspend the account instead of deleting it.",
+    );
     this.name = "UserDeletionConflictError";
     this.statusCode = 409;
     this.code = "USER_HAS_LINKED_RECORDS";
@@ -200,15 +239,22 @@ export async function deleteUnreferencedUser(userId, actorId) {
     await session.withTransaction(async () => {
       const target = await User.findById(userId).session(session);
       if (!target) return;
-      const invoices = await Invoice.find({ client: userId }).select("_id").session(session).lean();
+      const invoices = await Invoice.find({ client: userId })
+        .select("_id")
+        .session(session)
+        .lean();
       const invoiceIds = invoices.map((invoice) => invoice._id);
       const linkedChecks = await Promise.all([
         Project.exists({ client: userId }).session(session),
-        Assignment.exists({ $or: [{ teamMember: userId }, { assignedBy: userId }] }).session(session),
+        Assignment.exists({
+          $or: [{ teamMember: userId }, { assignedBy: userId }],
+        }).session(session),
         Lead.exists({ requestedBy: userId }).session(session),
         Quotation.exists({ client: userId }).session(session),
         Invoice.exists({ client: userId }).session(session),
-        Payment.exists({ $or: [{ recordedBy: userId }, { invoice: { $in: invoiceIds } }] }).session(session),
+        Payment.exists({
+          $or: [{ recordedBy: userId }, { invoice: { $in: invoiceIds } }],
+        }).session(session),
         Message.exists({ author: userId }).session(session),
         FileRecord.exists({ uploadedBy: userId }).session(session),
         AuditEvent.exists({ actor: userId }).session(session),
@@ -216,13 +262,18 @@ export async function deleteUnreferencedUser(userId, actorId) {
       if (linkedChecks.some(Boolean)) throw new UserDeletionConflictError();
       const result = await User.deleteOne({ _id: userId }, { session });
       if (!result.deletedCount) return;
-      await AuditEvent.create([{
-        actor: actorId,
-        action: "USER_DELETED",
-        resourceType: "USER",
-        resourceId: String(userId),
-        metadata: { email: target.email, role: target.role },
-      }], { session });
+      await AuditEvent.create(
+        [
+          {
+            actor: actorId,
+            action: "USER_DELETED",
+            resourceType: "USER",
+            resourceId: String(userId),
+            metadata: { email: target.email, role: target.role },
+          },
+        ],
+        { session },
+      );
       deleted = true;
     });
     return deleted;
