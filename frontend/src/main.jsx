@@ -328,9 +328,7 @@ function ContentPage({ page, navigate, user }) {
               <em>in progress.</em>
             </h1>
             <p className="page-lead">
-              Our portfolio is being prepared. These are the kinds of work our
-              studio can shape with you; they are service areas, not published
-              client case studies.
+              Our portfolio is being prepared. These are the kinds of work our studio can shape with you; they are service areas, not published client case studies.
             </p>
             <div className="capability-grid">
               {[
