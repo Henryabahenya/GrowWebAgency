@@ -4,14 +4,14 @@ import argon2 from "argon2";
  * Argon2id password hashing parameters
  * Centralized for easy tuning without changing authentication logic
  *
- * - memoryCost: 2^19 = 524,288 KiB = 512 MiB (allocated per hash operation)
- * - timeCost: 2 iterations - balance between security and performance
+ * - memoryCost: 65,536 KiB = 64 MiB (allocated per hash operation)
+ * - timeCost: 3 iterations - balance between security and performance
  * - parallelism: 1 - single thread appropriate for Node.js event-driven model
  * - type: Argon2id hybrid (Argon2i resistance + Argon2d speed)
  */
 const ARGON2_CONFIG = {
-  memoryCost: Math.pow(2, 19), // 524,288 KiB = 512 MiB
-  timeCost: 2,
+  memoryCost: 65536, // 65,536 KiB = 64 MiB
+  timeCost: 3,
   parallelism: 1,
   type: argon2.argon2id,
 };
